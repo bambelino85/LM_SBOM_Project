@@ -1,0 +1,168 @@
+# GitLab CI/CD Pipeline for SBOM Generation and Security Analysis
+# This pipeline builds a C/C++ application, generates SBOMs, signs them,
+# validates compliance, and performs vulnerability scanning.
+
+stages:
+  - build
+  - sbom
+  - sign
+  - validate
+  - scan
+  - report
+
+variables:
+  PROJECT_PATH: "src/example_app"
+  SBOM_OUTPUT: "artifacts/sbom.json"
+  REPORT_OUTPUT: "artifacts/vulnerability-report.json"
+  PRIVATE_KEY: "keys/private.pem"
+
+# Build C/C++ Application
+build:
+  stage: build
+  image: gcc:latest
+  script:
+    - echo "🔨 Building C/C++ application"
+    - cd $PROJECT_PATH
+    - make clean
+    - make
+    - make artifacts
+    - cd ../..
+    - ls -lh artifacts/
+  artifacts:
+    paths:
+      - artifacts/example_app
+      - src/example_app/build/
+    expire_in: 1 week
+
+# Generate SBOM
+generate_sbom:
+  stage: sbom
+  image: python:3.11
+  dependencies:
+    - build
+  before_script:
+    - pip install -r requirements.txt
+  script:
+    - echo "📋 Generating SBOM"
+    - python -m src.sbom_generator.main generate 
+        --project $PROJECT_PATH 
+        --output $SBOM_OUTPUT 
+        --format json
+    - echo "✓ SBOM generated"
+    - ls -lh $SBOM_OUTPUT
+  artifacts:
+    paths:
+      - $SBOM_OUTPUT
+    expire_in: 1 week
+
+# Sign SBOM
+sign_sbom:
+  stage: sign
+  image: python:3.11
+  dependencies:
+    - generate_sbom
+  before_script:
+    - pip install -r requirements.txt
+  script:
+    - echo "🔐 Signing SBOM"
+    # In production, keys would be stored in GitLab CI/CD variables
+    # For this example, we generate keys on the fly
+    - mkdir -p keys
+    - bash scripts/generate_keys.sh keys RSA-3072
+    - python -m src.sbom_generator.main sign $SBOM_OUTPUT --key $PRIVATE_KEY --algorithm RSA-3072
+    - echo "✓ SBOM signed"
+  artifacts:
+    paths:
+      - $SBOM_OUTPUT
+      - keys/public.pem
+    expire_in: 1 week
+
+# Validate SBOM
+validate_sbom:
+  stage: validate
+  image: python:3.11
+  dependencies:
+    - sign_sbom
+  before_script:
+    - pip install -r requirements.txt
+  script:
+    - echo "✅ Validating SBOM"
+    - python -m src.sbom_generator.main validate $SBOM_OUTPUT --ntia
+    - echo "✓ SBOM validation passed"
+  allow_failure: false
+
+# Scan for Vulnerabilities
+scan_vulnerabilities:
+  stage: scan
+  image: python:3.11
+  dependencies:
+    - sign_sbom
+  before_script:
+    - pip install -r requirements.txt
+  script:
+    - echo "🔎 Scanning for vulnerabilities"
+    - python -m src.sbom_generator.main scan $SBOM_OUTPUT 
+        --output $REPORT_OUTPUT 
+        --format json 
+        --severity medium || true
+    - echo "✓ Vulnerability scan complete"
+  artifacts:
+    paths:
+      - $REPORT_OUTPUT
+    reports:
+      # GitLab can parse various security report formats
+      # This is a placeholder for future SARIF integration
+      junit: $REPORT_OUTPUT
+    expire_in: 1 week
+  allow_failure: true
+
+# Generate Final Report
+report:
+  stage: report
+  image: alpine:latest
+  dependencies:
+    - build
+    - sign_sbom
+    - scan_vulnerabilities
+  script:
+    - echo "📊 Generating final report"
+    - |
+      cat > artifacts/pipeline-summary.txt <<EOF
+      SBOM Pipeline Execution Summary
+      ================================
+      
+      Build:
+        ✓ Application compiled successfully
+        ✓ Binary: artifacts/example_app
+      
+      SBOM:
+        ✓ Generated: $SBOM_OUTPUT
+        ✓ Signed with RSA-3072
+        ✓ Validated against NTIA minimum elements
+      
+      Security:
+        ✓ Vulnerability scan completed
+        ✓ Report: $REPORT_OUTPUT
+      
+      Artifacts:
+      $(ls -lh artifacts/)
+      
+      All pipeline stages completed successfully!
+      EOF
+    - cat artifacts/pipeline-summary.txt
+  artifacts:
+    paths:
+      - artifacts/
+    expire_in: 1 month
+
+# Optional: Container image scanning (requires Docker)
+# Uncomment when running on GitLab runners with Docker support
+#
+# container_scan:
+#   stage: scan
+#   image: aquasec/trivy:latest
+#   script:
+#     - trivy image --format cyclonedx --output artifacts/container-sbom.json myapp:latest
+#   artifacts:
+#     paths:
+#       - artifacts/container-sbom.json

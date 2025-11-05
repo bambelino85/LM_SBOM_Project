@@ -1,0 +1,4 @@
+name,version,type,description,author,license,dependencies
+math-utils,1.0.0,library,Basic mathematical operations library,Internal Development Team,Proprietary,
+string-utils,2.1.0,library,String manipulation utilities with mathematical dependencies,Internal Development Team,Proprietary,math-utils@1.0.0
+example-app,1.0.0,application,Example C application demonstrating custom components,Internal Development Team,Proprietary,math-utils@1.0.0;string-utils@2.1.0

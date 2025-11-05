@@ -1,0 +1,34 @@
+{
+  "components": [
+    {
+      "name": "math-utils",
+      "version": "1.0.0",
+      "type": "library",
+      "description": "Basic mathematical operations library",
+      "author": "Internal Development Team",
+      "license": "Proprietary",
+      "dependencies": [],
+      "files": ["lib1/math_utils.h", "lib1/math_utils.c"]
+    },
+    {
+      "name": "string-utils",
+      "version": "2.1.0",
+      "type": "library",
+      "description": "String manipulation utilities with mathematical dependencies",
+      "author": "Internal Development Team",
+      "license": "Proprietary",
+      "dependencies": ["math-utils@1.0.0"],
+      "files": ["lib2/string_utils.h", "lib2/string_utils.c"]
+    },
+    {
+      "name": "example-app",
+      "version": "1.0.0",
+      "type": "application",
+      "description": "Example C application demonstrating custom components",
+      "author": "Internal Development Team",
+      "license": "Proprietary",
+      "dependencies": ["math-utils@1.0.0", "string-utils@2.1.0"],
+      "files": ["main/main.c"]
+    }
+  ]
+}
